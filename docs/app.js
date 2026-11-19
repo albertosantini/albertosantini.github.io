@@ -7,6 +7,15 @@ const SECTION_LABELS = {
     Me: "Scritti da me",
     AI: "Esperimenti con AI"
 };
+const SECTION_IDS = {
+    Me: "scritti-da-me",
+    AI: "esperimenti-con-ai"
+};
+const KIND_LABELS = {
+    poetry: "Poesia",
+    story: "Racconto",
+    sport: "Sport"
+};
 const PUBLICATION_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 10V2m0 0L3 5m3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CREATION_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 1.5 7.2 4.8 10.5 6 7.2 7.2 6 10.5 4.8 7.2 1.5 6 4.8 4.8Z" fill="currentColor"/></svg>';
 const DATE_FORMATTER = new Intl.DateTimeFormat("it-IT", {
@@ -41,8 +50,11 @@ initEvents();
 boot();
 
 function initEvents() {
-    window.addEventListener("popstate", () => renderRoute({ moveFocus: true }));
-    window.addEventListener("hashchange", () => renderRoute({ moveFocus: true }));
+    window.addEventListener("popstate", () => {
+        if (fileFromPath(location.pathname) !== currentFile) {
+            renderRoute({ moveFocus: true });
+        }
+    });
 
     document.addEventListener("click", (event) => {
         if (!(event.target instanceof Element)) {
@@ -64,7 +76,7 @@ function initEvents() {
             return;
         }
 
-        if (!link) {
+        if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
             return;
         }
 
@@ -105,7 +117,7 @@ function compareEntries(first, second) {
 }
 
 async function renderRoute({ moveFocus = false } = {}) {
-    const routeFile = fileFromLocation();
+    const routeFile = fileFromPath(location.pathname);
     const known = routeFile && (
         routeFile === HOME_FILE
         || entries.some((entry) => entry.file === routeFile)
@@ -126,6 +138,10 @@ async function renderRoute({ moveFocus = false } = {}) {
             return;
         }
 
+        if (requestedFile === HOME_FILE) {
+            revealLinkedCollection();
+        }
+
         let html = marked.parse(markdown);
         html = requestedFile === HOME_FILE
             ? `${html}${renderHomeIndex()}`
@@ -142,7 +158,15 @@ async function renderRoute({ moveFocus = false } = {}) {
         document.title = requestedFile === HOME_FILE
             ? pageTitle(requestedFile)
             : `${pageTitle(requestedFile)} | ${SITE_TITLE}`;
-        resetViewport(moveFocus);
+        const target = requestedFile === HOME_FILE
+            ? document.getElementById(location.hash.slice(1))
+            : null;
+        if (target && content.contains(target)) {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView();
+        } else {
+            resetViewport(moveFocus);
+        }
     } catch {
         if (currentFile === requestedFile) {
             showError(`Non riesco a caricare ${requestedFile}.`);
@@ -247,14 +271,6 @@ function fileFromPath(pathname) {
     }
 }
 
-function fileFromLocation() {
-    if (location.hash) {
-        return null;
-    }
-
-    return fileFromPath(location.pathname);
-}
-
 function fileFromHref(href) {
     if (href.endsWith(".md")) {
         return href;
@@ -340,7 +356,11 @@ function pageTitle(file) {
 function renderPageHeader(file) {
     const entry = entries.find((item) => item.file === file);
     const publication = entry && entry.section === "AI" ? entry : null;
-    const collection = renderCollection(entry, "page-collection");
+    const collection = publication?.collection
+        ? `<a class="page-collection" href="/#${collectionId(publication.collection)}">${escapeHtml(publication.collection)}</a>`
+        : entry?.collection
+            ? `<span class="page-collection">${escapeHtml(entry.collection)}</span>`
+            : "";
     const formattedPublishedAt = publication ? formatDate(publication.publishedAt) : "";
     const formattedCreatedAt = publication ? formatDate(publication.createdAt) : "";
     const publicationDetails = formattedPublishedAt
@@ -350,6 +370,24 @@ function renderPageHeader(file) {
     const headerClass = publication ? "page-header page-header-publication" : "page-header";
 
     return `<header class="${headerClass}"><div><h1>${escapeHtml(pageTitle(file))}</h1>${collection}${publicationDetails}</div><a class="page-home-link" href="/" aria-label="Torna all&#39;indice dei testi">Indice</a></header>`;
+}
+
+function collectionId(collection) {
+    return collection.normalize("NFD")
+        .replace(/\p{Mark}/gu, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+}
+
+function revealLinkedCollection() {
+    const fragment = location.hash.slice(1);
+    const index = entries.filter((entry) => entry.section === "AI")
+        .findIndex((entry) => entry.collection && collectionId(entry.collection) === fragment);
+
+    if (index >= 0) {
+        homeSectionOffsets.AI = Math.floor(index / HOME_PAGE_SIZE) * HOME_PAGE_SIZE;
+    }
 }
 
 function renderHomeIndex() {
@@ -373,20 +411,55 @@ function renderHomeIndex() {
             sectionOffset,
             sectionOffset + HOME_PAGE_SIZE
         );
-        const items = sectionEntries
-            .map((entry) => {
-                const year = (entry.file.match(/(\d{4})-/) || ["", ""])[1];
-                const subtitle = renderCollection(entry, "home-index-subtitle");
-                return `<li><a href="${routeForFile(entry.file)}"><span class="home-index-title"><span class="home-index-title-text">${escapeHtml(entry.title)}</span>${subtitle}</span><span class="home-index-rule" aria-hidden="true"></span><span class="home-index-year">${escapeHtml(year)}</span></a></li>`;
-            })
-            .join("");
+        const list = section === "AI" ? renderCollections(sectionEntries) : renderHomeList(sectionEntries);
 
         const aiClass = section === "AI" ? " home-index-ai" : "";
         const controls = renderHomeControls(section, sections[section].length, sectionOffset);
-        return `<section class="home-index-column${aiClass}" aria-label="${escapeHtml(sectionLabel)}"><h2>${escapeHtml(sectionLabel)}</h2><ul class="home-index-list">${items}</ul>${controls}</section>`;
+        return `<section class="home-index-column${aiClass}" aria-labelledby="${SECTION_IDS[section]}"><h2 id="${SECTION_IDS[section]}" tabindex="-1">${escapeHtml(sectionLabel)}</h2>${list}${controls}</section>`;
     }).join("");
 
     return `<section class="home-index" aria-label="Testi"><div class="home-index-columns">${renderedSections}</div></section>`;
+}
+
+function renderHomeList(sectionEntries) {
+    const items = sectionEntries.map((entry) => {
+        const year = entry.createdAt.slice(0, 4);
+        const details = entry.section === "Me"
+            ? [KIND_LABELS[entry.kind], entry.collection].filter(Boolean).join(" · ")
+            : "";
+        const subtitle = details
+            ? `<span class="home-index-subtitle">${escapeHtml(details)}</span>`
+            : "";
+
+        return `<li><a href="${routeForFile(entry.file)}"><span class="home-index-title"><span class="home-index-title-text">${escapeHtml(entry.title)}</span>${subtitle}</span><span class="home-index-rule" aria-hidden="true"></span><span class="home-index-year">${escapeHtml(year)}</span></a></li>`;
+    });
+
+    return `<ul class="home-index-list">${items.join("")}</ul>`;
+}
+
+function renderCollections(sectionEntries) {
+    const groups = [];
+    sectionEntries.forEach((entry) => {
+        const group = groups.at(-1);
+        if (group && group.name === entry.collection) {
+            group.entries.push(entry);
+        } else {
+            groups.push({ name: entry.collection, entries: [entry] });
+        }
+    });
+
+    const linked = new Set();
+    return groups.map((group) => {
+        const list = renderHomeList(group.entries);
+        if (!group.name) {
+            return list;
+        }
+
+        const id = collectionId(group.name);
+        const firstGroup = !linked.has(id);
+        linked.add(id);
+        return `<div class="home-collection"><h3${firstGroup ? ` id="${id}" tabindex="-1"` : ""}>${escapeHtml(group.name)}</h3>${list}</div>`;
+    }).join("");
 }
 
 function renderHomeControls(section, total, offset) {
@@ -405,14 +478,6 @@ function renderHomeControls(section, total, offset) {
     const nextDisabled = offset >= nextOffset ? " disabled" : "";
 
     return `<nav class="home-index-pager" aria-label="Navigazione di ${escapeHtml(SECTION_LABELS[section] || section)}"><button type="button" class="home-index-control" data-home-section="${escapeHtml(section)}" data-home-offset="${previousOffset}" aria-label="Scritti più recenti"${previousDisabled}>↑</button><span aria-live="polite">${start}–${end} di ${total}</span><button type="button" class="home-index-control" data-home-section="${escapeHtml(section)}" data-home-offset="${nextOffset}" aria-label="Scritti meno recenti"${nextDisabled}>↓</button></nav>`;
-}
-
-function renderCollection(entry, className) {
-    if (!entry || !entry.collection) {
-        return "";
-    }
-
-    return `<span class="${className}">${escapeHtml(entry.collection)}</span>`;
 }
 
 function rewriteMarkdownLinks() {
