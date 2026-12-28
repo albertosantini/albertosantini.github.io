@@ -148,10 +148,13 @@ async function renderRoute({ moveFocus = false } = {}) {
             : `${renderPageHeader(requestedFile)}${html}`;
 
         content.innerHTML = html;
+        const kind = entries.find((entry) => entry.file === requestedFile)?.kind;
         content.classList.toggle("is-home", requestedFile === HOME_FILE);
-        content.classList.toggle("is-story", entries.some((entry) => (
-            entry.file === requestedFile && entry.kind === "story"
-        )));
+        content.classList.toggle("is-story", kind === "story");
+        content.classList.toggle("is-poetry", kind === "poetry");
+        if (kind === "poetry") {
+            wrapPoetryVerses();
+        }
         updateFooter();
         setPager();
         rewriteMarkdownLinks();
@@ -174,6 +177,24 @@ async function renderRoute({ moveFocus = false } = {}) {
     } finally {
         if (currentFile === requestedFile) {
             content.removeAttribute("aria-busy");
+        }
+    }
+}
+
+function wrapPoetryVerses() {
+    for (const stanza of content.querySelectorAll("p:has(> br)")) {
+        let verse = null;
+        for (const node of Array.from(stanza.childNodes)) {
+            if (node.nodeName === "BR") {
+                verse = null;
+            } else {
+                if (!verse) {
+                    verse = document.createElement("span");
+                    verse.className = "poetry-verse";
+                    stanza.insertBefore(verse, node);
+                }
+                verse.append(node);
+            }
         }
     }
 }
@@ -431,7 +452,7 @@ function renderHomeList(sectionEntries) {
             ? `<span class="home-index-subtitle">${escapeHtml(details)}</span>`
             : "";
 
-        return `<li><a href="${routeForFile(entry.file)}"><span class="home-index-title"><span class="home-index-title-text">${escapeHtml(entry.title)}</span>${subtitle}</span><span class="home-index-rule" aria-hidden="true"></span><span class="home-index-year">${escapeHtml(year)}</span></a></li>`;
+        return `<li><a href="${routeForFile(entry.file)}"><span class="home-index-title"><span class="home-index-title-text">${escapeHtml(entry.title)}</span>${subtitle}</span><span class="home-index-year">${escapeHtml(year)}</span></a></li>`;
     });
 
     return `<ul class="home-index-list">${items.join("")}</ul>`;

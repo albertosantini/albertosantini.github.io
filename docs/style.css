@@ -27,8 +27,8 @@
     --link: #4f453d;
     --link-hover: #285c54;
     --focus: #6f6758;
-    --shadow-soft: rgba(22, 23, 24, 0.055);
-    --paper-dot: rgba(64, 60, 54, 0.025);
+    --shadow-soft: rgba(22, 23, 24, 0.035);
+    --paper-dot: rgba(64, 60, 54, 0.014);
     --paper-sheen: rgba(255, 255, 255, 0.45);
     --space-xs: 8px;
     --space-tight: 3px;
@@ -137,7 +137,7 @@ a {
     background-size: 29px 31px, 100% 100%, 100% 100%;
     box-shadow:
         0 1px 0 rgba(255, 255, 255, 0.82) inset,
-        0 12px 32px var(--shadow-soft);
+        0 8px 24px var(--shadow-soft);
 }
 
 .reader:focus {
@@ -268,12 +268,9 @@ a {
 
 .content .page-header h1 {
     margin: 0;
-    font-size: 1.45rem;
-    line-height: 1.35;
-}
-
-.content.is-story .page-header h1 {
-    font-size: clamp(1.45rem, 2.4vw, 1.65rem);
+    font-size: clamp(1.65rem, 3.2vw, 2.125rem);
+    line-height: 1.2;
+    text-wrap: balance;
 }
 
 .content h1:focus {
@@ -470,13 +467,6 @@ a.page-collection:hover {
         gap: var(--space-compact);
     }
 
-    .content .home-index-list a {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .home-index-rule {
-        display: none;
-    }
 }
 
 .content .home-index-list {
@@ -488,7 +478,7 @@ a.page-collection:hover {
 
 .home-index-list a {
     display: grid;
-    grid-template-columns: minmax(0, auto) minmax(1.125rem, 1fr) 5.5ch;
+    grid-template-columns: minmax(0, 1fr) 4ch;
     gap: var(--control-gap);
     align-items: baseline;
     margin-inline: calc(-1 * var(--list-link-padding-inline));
@@ -519,16 +509,6 @@ a.page-collection:hover {
     line-height: 1.25;
     text-align: right;
     transition: color var(--transition-duration) ease;
-}
-
-.home-index-rule {
-    height: 0.8em;
-    align-self: start;
-    margin-top: 0.55em;
-    background-image: radial-gradient(circle, rgba(105, 103, 98, 0.2) 0 0.6px, transparent 0.8px);
-    background-position: right center;
-    background-repeat: repeat-x;
-    background-size: 14px 0.8em;
 }
 
 .home-index-title {
@@ -729,6 +709,20 @@ a.page-collection:hover {
     .reader {
         margin-top: var(--reader-narrow-margin-top);
         padding-inline: var(--reader-narrow-padding-inline);
+    }
+
+    .content.is-poetry {
+        margin-inline: -6px;
+    }
+
+    .poetry-verse {
+        display: block;
+        padding-inline-start: 1ch;
+        text-indent: -1ch;
+    }
+
+    .is-poetry .poetry-verse + br {
+        display: none;
     }
 
     .page-header {
